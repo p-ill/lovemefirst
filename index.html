@@ -761,7 +761,7 @@ async function drawVerdict(s){
   text('연 애 판 결 문',95,34);
   if(L==='friend'){ text('그냥 친구 엔딩',185,66); text('둘 다 30점을 못 넘겼어요',235,28); }
   else if(L==='both'){ text('쌍방 엔딩',185,66); text('똑같이 좋아하는 걸로 땅땅',235,28); }
-  else{ text(P[L].name+' 유죄',185,66); text(`${P[other(L)].name}보다 더 좋아하는 걸로 땅땅`,235,30); }
+  else{ text(P[L].name+' 유죄',185,66); text(`${P[other(L)].name}이(가) 더 좋아하는 걸로 땅땅`,235,30); }
 
   const top=Math.max(GOAL,...s.history.flatMap(h=>[h.a,h.b])), low=Math.min(0,...s.history.flatMap(h=>[h.a,h.b]));
   const X=t=>80+560*(t-room.startedAt)/Math.max(1,s.end.t-room.startedAt), Y=v=>600-300*(v-low)/(top-low);
