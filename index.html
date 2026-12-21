@@ -106,6 +106,12 @@ form button{white-space:nowrap}
 #home.invite #random,#home.invite #randomNote{display:none}
 header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #secretText{flex:1;min-width:0}#soundBtn{font-size:14px;padding:1px 10px;white-space:nowrap}
+#goneModal{z-index:4}
+#nudge{display:none;margin:0 14px 8px;font-size:15px;padding:4px 12px}
+.rate button.more{font-size:14px;padding:0 10px}
+#giveModal{z-index:3}#giveModal .card{display:flex;flex-direction:column;gap:12px}
+#giveText{font-size:14px;overflow-wrap:anywhere}
+.rate{flex-wrap:wrap;align-items:center}.rate button{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -143,6 +149,7 @@ header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;
   <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="leave">나가기</button><button class="white" id="finish">판결</button></header>
   <div id="secret"><span id="secretText"></span><button class="white" id="soundBtn">소리 켬</button><button class="white" id="secretDone">성공했어</button></div>
   <div id="log"></div>
+  <button type="button" class="mint" id="nudge">주사위 굴릴 타이밍! (눌러서 말판 열기)</button>
   <div id="pin"><p id="pinText"></p><div><button class="pink" id="pass">통과 +10</button><button class="white" id="fail">실패 -5</button><button class="pink" id="apply">질문 적용하기</button><button class="white" id="freeTalk">그냥 자유 대화하기</button></div></div>
   <footer>
    <div id="hint"></div>
@@ -169,12 +176,22 @@ header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;
    <li><b>목표</b> 먼저 반하지 않기! 점수는 <b>내가 상대에게 느끼는 호감도</b>예요</li>
    <li><b>공략 멘트</b> ♥를 켜고 보내면 상대가 +10 / -5로 평가해요</li>
    <li><b>±5</b> 평범한 말에도 설렜으면 +5, 정 떨어졌으면 -5. 점수는 상대 몰래! 누른 버튼을 다시 누르면 취소</li>
+   <li><b>점수 더!</b> 더 주고 싶으면 1~100점까지 직접 골라요</li>
    <li><b>두근 +20</b> 공략 멘트에 딱 한 번 쓸 수 있어요</li>
    <li><b>하트 말판</b> 주사위를 굴린 사람이 질문을 적용할지, 자유 대화할지 골라요. 적용하면 상대가 통과 +10 / 실패 -5</li>
    <li><b>비밀 미션</b> 성공했다면 눌러두세요. 결과에서 공개돼요</li>
+   <li><b>대답 못 함</b> 공략 멘트를 끝까지 평가 안 하면 설렌 걸로 쳐서 +5</li>
    <li><b>끝</b> 먼저 100이 되면 더 좋아하는 사람으로 확정! 시간이 다 되면 높은 쪽이 확정, 둘 다 30 이하면 친구 엔딩. 무제한은 둘 다 판결을 누르면 끝나요</li>
   </ol>
   <button class="pink" id="closeHelp">알겠어요</button>
+ </div></div>
+ <div class="modal" id="goneModal"><div class="card"><p role="alert">상대방이 방을 나갔습니다.<br>잠시 후 메인 화면으로 이동합니다.</p></div></div>
+ <div class="modal" id="giveModal"><div class="card">
+  <h2>몇 점 줄까?</h2>
+  <p id="giveText"></p>
+  <div class="seg" id="chips"><button data-n="10">+10</button><button data-n="30">+30</button><button data-n="50">+50</button></div>
+  <input id="giveN" type="number" min="1" max="100" inputmode="numeric" placeholder="직접 입력 (1~100)">
+  <div class="stack"><button class="pink" id="giveOk">주기</button><button class="white" id="giveNo">그만둘래</button></div>
  </div></div>
  <div id="toast"></div>
 </div>
@@ -245,7 +262,8 @@ const ready = loadSDK();
 
 function listen(){
   if(online){
-    const ref=db.ref('rooms/'+code), f=s=>s.val()&&onRoom(s.val());
+    const ref=db.ref('rooms/'+code), f=x=>{ const v=x.val();
+      if(v&&v.players) onRoom(v); else if(room?.startedAt&&!drawn&&!leaving) showGone(); };
     ref.on('value',f); unsub=()=>ref.off('value',f);
   }else{
     const f=e=>e.key===key(code)&&onRoom(local(code));
@@ -316,9 +334,42 @@ $('photo').onchange=async e=>{
   }catch(err){ toast('이 사진은 못 읽었어요. 다른 걸 골라줘요'); }
 };
 
+/* ---------- 상대 이탈 ---------- */
+let leaving=false, seenOther=false, goneTimer=null;
+function watchPresence(c,p){
+  seenOther=false;
+  if(!online) return;
+  const ref=db.ref(`rooms/${c}/online/${p}`);
+  db.ref('.info/connected').on('value',v=>{ if(v.val()&&code===c&&!leaving) ref.onDisconnect().remove().then(()=>ref.set(true)); });
+}
+function showGone(){
+  if(goneTimer) return;
+  $('boardModal').classList.remove('on'); $('goneModal').classList.add('on');
+  goneTimer=setTimeout(leaveRoom,3000);
+}
+function cancelGone(){ clearTimeout(goneTimer); goneTimer=null; $('goneModal').classList.remove('on'); }
+async function leaveRoom(){
+  leaving=true;
+  if(online&&room?.players){
+    try{
+      const s=compute(), P=room.players;
+      log('leave',{room:code, name:P[other(me)].name, reason:'disconnect'});
+      if(s.msgs.length) await db.ref('talk').push({room:code, t:stamp(), messages:s.msgs.map(m=>({by:P[m.by].name, text:m.text}))});
+      await db.ref('rooms/'+code).remove();
+    }catch(e){ logError(e.message); }
+  }
+  goHome('');
+}
+function checkOther(){
+  if(!online||leaving||!room?.startedAt) return;
+  if(room.online?.[other(me)]){ seenOther=true; return cancelGone(); }
+  // 한 번도 안 보였다면 접속할 시간을 조금 더 줌
+  if(seenOther || now()-room.startedAt>8000) showGone();
+}
+
 /* ---------- 입장 ---------- */
 function myName(){ const n=$('name').value.trim(); if(!n) toast('별명부터 적어줘요'); else try{ localStorage.setItem('banha-name',n); }catch(e){} return n; }
-function enter(c,p){ code=c; me=p; drawn=false; heard=null; shownRoll=null; popped=null; sessionStorage.setItem('banha',JSON.stringify({c,p})); listen(); }
+function enter(c,p){ room=null; code=c; me=p; watchPresence(c,p); drawn=false; heard=null; shownRoll=null; popped=null; firstSync=true; sessionStorage.setItem('banha',JSON.stringify({c,p})); listen(); }
 
 $('name').oninput=()=>$('nameError').textContent='';
 $('code').oninput=()=>{ if($('code').value.trim().length===5) $('home').classList.add('invite'); };
@@ -423,20 +474,31 @@ function compute(){
     }else if(e.type==='unrate'){ // 몰래 +5 취소 (평범한 말만)
       const m=byId[e.msg]; if(!m||!m.rated||m.heart||m.by===e.by) continue;
       const back=-m.delta; m.rated=false; delete m.delta; add(e.by,back,e.t);
+    }else if(e.type==='extra'){
+      const m=byId[e.msg]; if(!m||m.extra||m.by===e.by) continue;
+      const n=Math.min(100,Math.max(1,Math.round(e.n)||0)); m.extra=n; add(e.by,n,e.t);
+    }else if(e.type==='unextra'){
+      const m=byId[e.msg]; if(!m||!m.extra||m.by===e.by) continue;
+      const n=m.extra; delete m.extra; add(e.by,-n,e.t);
     }else if(e.type==='rate'){
       const m=byId[e.msg]; if(!m||m.rated||m.by===e.by) continue;
       const d=!m.heart?(e.up?5:-5):e.thump&&!s.used[e.by]?20:e.up?10:-5;
       if(!d) continue;
       if(d===20){ s.used[e.by]=true; (s.thump||={})[e.by]=m.text; }
       m.rated=true; m.delta=d; add(e.by,d,e.t);
-      if(s.end) s.end.best=m;
     }
   }
   if(!s.end && limit && now()-room.startedAt>=limit) s.end={why:'time',t:room.startedAt+limit};
-  if(s.end && s.end.why!=='goal'){
-    const {a,b}=s.score;
-    s.end.loser=a<=30&&b<=30?'friend':a===b?'both':a>b?'a':'b';
-    if(s.end.loser==='a'||s.end.loser==='b') s.end.best=s.msgs.filter(m=>m.delta>0&&m.by!==s.end.loser).sort((x,y)=>y.delta-x.delta)[0];
+  if(s.end){
+    if(s.end.why!=='goal'){
+      for(const m of s.msgs) if(m.type==='msg'&&m.heart&&!m.rated){
+        const by=other(m.by); m.auto=true; m.delta=5; s.score[by]+=5; s.history.push({t:s.end.t,...s.score});
+      }
+      const {a,b}=s.score;
+      s.end.loser=a<=30&&b<=30?'friend':a===b?'both':a>b?'a':'b';
+    }
+    const gain=m=>(m.delta||0)+(m.extra||0), L=s.end.loser;
+    if(L==='a'||L==='b') s.end.best=s.msgs.filter(m=>m.type==='msg'&&m.by!==L&&gain(m)>0).sort((x,y)=>gain(y)-gain(x))[0];
   }
   return s;
 }
@@ -458,7 +520,8 @@ function render(){
     return show('wait');
   }
   const s=compute(), you=other(me), P=room.players;
-  if(s.left) return goHome(s.left===me?'':'상대가 나갔어요');
+  if(s.left){ if(s.left===me) return goHome(''); return showGone(); }
+  if(!s.end) checkOther(); else cancelGone();
   if(s.end){ $('boardModal').classList.remove('on'); if(!drawn){ drawn=true; drawVerdict(s); record(s); } return show('result'); }
   show('game');
   popNew(s.msgs);
@@ -467,7 +530,7 @@ function render(){
   $('secretDone').disabled=!!s.done[me];
   $('leave').style.display=room.random?'':'none';
 
-  const log=$('log'), sig=code+JSON.stringify(s.msgs.map(m=>[m.id,m.rated,m.delta,m.state,m.applied]));
+  const log=$('log'), sig=code+JSON.stringify(s.msgs.map(m=>[m.id,m.rated,m.delta,m.extra,m.state,m.applied]));
   if(sig!==lastLog){
     lastLog=sig; log.replaceChildren(el('div','notice','시작! 먼저 반하는 사람이 지는 거예요'));
     for(const m of s.msgs){
@@ -506,6 +569,10 @@ function render(){
         box.append(row);
       }
       if(m.by===you){
+        const more=el('button',m.extra?'pink more':'white more',m.extra?`+${m.extra} 취소`:'점수 더!');
+        more.onclick=()=>{ if(m.extra){ more.disabled=true; push({type:'unextra',by:me,msg:m.id}); } else openGive(m); };
+        const rows=box.querySelector('.rate');
+        if(rows) rows.append(more); else { const row=el('div','rate small'); row.append(more); box.append(row); }
         const line=el('div','line'), col=el('div','col');
         col.append(el('div','who',P[you].name),...box.childNodes); line.append(avatar(P[you].photo),col); box.append(line);
       }
@@ -554,7 +621,7 @@ function buildBoard(){
 }
 buildBoard();
 
-let shownRoll=null, popped=null, busy=false;
+let shownRoll=null, popped=null, busy=false, firstSync=true;
 const sleep=ms=>new Promise(f=>setTimeout(f,ms));
 const openBoard=()=>$('boardModal').classList.add('on');
 function boardButtons(mi){
@@ -567,6 +634,7 @@ function lit(i){ document.querySelectorAll('#board .top').forEach((c,j)=>{ c.set
 
 function syncBoard(s){
   for(const p of ['a','b']) $('tok-'+p).querySelector('text').textContent=p===me?'나':'너';
+  if(firstSync){ firstSync=false; if(s.mission) shownRoll=s.last.id; }
   if(busy) return;
   // 새 주사위 결과가 도착하면 두 사람 화면에서 똑같이 연출
   if(s.mission && s.last.id!==shownRoll) return playRoll(s);
@@ -575,7 +643,9 @@ function syncBoard(s){
   $('roll').style.display=mi?'none':''; $('roll').disabled=false;
   boardButtons(mi);
   const key=s.rolls+'-'+Math.floor(s.since/EVERY);
-  if(!mi && s.since>=EVERY && popped!==key){ popped=key; $('slot').style.display='none'; lit(-1); openBoard(); }
+  if(mi||s.since<EVERY) popped=key;
+  $('nudge').style.display=!mi&&s.since>=EVERY&&popped!==key?'block':'none';
+  $('nudge').onclick=()=>{ popped=key; $('nudge').style.display='none'; openBoard(); };
   if(!mi){ $('slot').style.display='none'; $('boardText').textContent='누구든 언제든 굴릴 수 있어요'; }
   else $('boardText').textContent=`답할 사람: ${room.players[mi.by].name}`;
 }
@@ -631,6 +701,15 @@ function apply(){ const m=compute().mission; if(m&&m.by===me&&!m.applied) push({
 $('closeBoard').onclick=()=>busy?0:apply();
 $('apply').onclick=apply;
 $('secretDone').onclick=()=>{ push({type:'secret',by:me}); toast('결과에서 공개돼요'); };
+let giveTo=null;
+function openGive(m){ giveTo=m.id; $('giveText').textContent=`“${m.text}”`; $('giveN').value=''; $('giveModal').classList.add('on'); }
+document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>$('giveN').value=b.dataset.n);
+$('giveNo').onclick=()=>$('giveModal').classList.remove('on');
+$('giveOk').onclick=()=>{
+  const n=Math.round(+$('giveN').value);
+  if(!(n>=1&&n<=100)) return toast('1부터 100 사이로 적어줘요');
+  $('giveModal').classList.remove('on'); play('boop'); push({type:'extra',by:me,msg:giveTo,n});
+};
 $('heartBtn').onclick=()=>{ heartOn=!heartOn; $('heartBtn').setAttribute('aria-pressed',heartOn); if(heartOn) toast('이번 말은 공략 멘트!'); };
 function judge(up){ const m=compute().mission; if(!m||m.by===me) return; play(up?'boop':'plop'); $('pass').disabled=$('fail').disabled=true; push({type:'judge',by:me,roll:m.id,up}); }
 $('pass').onclick=()=>judge(true);
@@ -678,7 +757,7 @@ async function drawVerdict(s){
     g.lineTo(640,Y(prev)); g.stroke();
     g.fillStyle=col; g.fillRect(tx-100,632,22,22); text(`${P[p].name} ${s.score[p]}점`,653,30,tx+10);
   }
-  text(s.end.why==='goal'&&s.end.best?'결정타':'가장 설렌 말',720,28);
+  text(s.end.why==='goal'?'결정타':'가장 설렌 말',720,28);
   const q=s.end.best?.text||'(증거 불충분)';
   g.font='700 34px Gaegu, sans-serif';
   const lines=['']; for(const ch of q.replace(/\n/g,' ')){ if(g.measureText(lines.at(-1)+ch).width>580) lines.push(''); lines[lines.length-1]+=ch; }
@@ -698,7 +777,8 @@ $('closeLog').onclick=()=>$('logModal').classList.remove('on');
 $('again').onclick=()=>{ sessionStorage.removeItem('banha'); location.href=location.pathname; };
 
 setInterval(()=>{
-  if(!room?.startedAt||drawn) return;
+  if(!room?.startedAt||drawn||leaving) return;
+  if(!compute().left) checkOther();
   const lim=limitOf(), gone=now()-room.startedAt, left=lim?Math.max(0,lim-gone):gone;
   $('timer').textContent=`${String(left/60000|0).padStart(2,'0')}:${String((left/1000|0)%60).padStart(2,'0')}`;
   if(lim&&!left) render();
@@ -710,7 +790,11 @@ try{ $('name').value=localStorage.getItem('banha-name')||''; }catch(e){}
 (async()=>{
   const q=new URLSearchParams(location.search).get('room'); if(q){ $('code').value=q.toUpperCase(); $('home').classList.add('invite'); }
   const saved=JSON.parse(sessionStorage.getItem('banha')||'null');
-  if(saved){ await ready; if(online||local(saved.c)) enter(saved.c,saved.p); }
+  if(saved && (!q||q.toUpperCase()===saved.c)){
+    await ready;
+    const alive=online?(await db.ref('rooms/'+saved.c).get()).val():local(saved.c);
+    if(alive) enter(saved.c,saved.p); else sessionStorage.removeItem('banha');
+  }
 })();
 </script>
 </body>
