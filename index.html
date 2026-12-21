@@ -184,7 +184,7 @@ header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;
  <div class="modal" id="helpModal"><div class="card">
   <h2>게임 방법</h2>
   <ol>
-   <li><b>목표</b> 먼저 반하지 않기! 점수는 <b>내가 상대에게 느끼는 호감도</b>예요</li>
+   <li><b>목표</b> 상대를 반하게 만들기! 내가 누른 점수는 <b>상대가 받아요</b></li>
    <li><b>공략 멘트</b> ♥를 켜고 보내면 상대가 +10 / -5로 평가해요</li>
    <li><b>±5</b> 평범한 말에도 설렜으면 +5, 정 떨어졌으면 -5. 점수는 상대 몰래! 누른 버튼을 다시 누르면 취소</li>
    <li><b>점수 더!</b> 더 주고 싶으면 1~100점까지 직접 골라요</li>
@@ -192,7 +192,7 @@ header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;
    <li><b>하트 말판</b> 주사위를 굴린 사람이 질문을 적용할지, 자유 대화할지 골라요. 적용하면 상대가 통과 +10 / 실패 -5</li>
    <li><b>비밀 미션</b> 성공했다면 눌러두세요. 결과에서 공개돼요</li>
    <li><b>대답 못 함</b> 공략 멘트를 끝까지 평가 안 하면 설렌 걸로 쳐서 +5</li>
-   <li><b>끝</b> 먼저 100이 되면 더 좋아하는 사람으로 확정! 시간이 다 되면 높은 쪽이 확정, 둘 다 30 이하면 친구 엔딩. 무제한은 둘 다 판결을 누르면 끝나요</li>
+   <li><b>끝</b> 먼저 100점을 <b>받은</b> 사람이 유죄, 점수를 준 사람이 더 좋아하는 걸로! 시간이 다 되면 더 많이 받은 쪽이 유죄, 둘 다 30 이하면 친구 엔딩. 무제한은 둘 다 판결을 누르면 끝나요</li>
   </ol>
   <button class="pink" id="closeHelp">알겠어요</button>
  </div></div>
@@ -464,7 +464,8 @@ const limitOf=()=>room.limit??15*60*1000;
 function compute(){
   const s={left:null,msgs:[],score:{a:0,b:0},history:[{t:room.startedAt,a:0,b:0}],pos:{a:0,b:0},rolls:0,since:0,last:null,mission:null,used:{},done:{},want:{},end:null};
   const byId={}, limit=limitOf();
-  const add=(by,d,t)=>{ s.score[by]+=d; s.history.push({t,...s.score}); if(s.score[by]>=GOAL) s.end={loser:by,why:'goal',t}; };
+  // score = 받은 점수. by는 버튼을 누른 사람, loser는 더 좋아하는(점수를 준) 사람
+  const add=(by,d,t)=>{ const to=other(by); s.score[to]+=d; s.history.push({t,...s.score}); if(s.score[to]>=GOAL) s.end={loser:by,why:'goal',t}; };
   for(const [id,e] of Object.entries(room.events||{}).sort((x,y)=>x[1].t-y[1].t||x[0].localeCompare(y[0]))){
     if(s.end || (limit && e.t-room.startedAt>limit)) break;
     if(e.type==='msg'){
@@ -503,10 +504,10 @@ function compute(){
   if(s.end){
     if(s.end.why!=='goal'){
       for(const m of s.msgs) if(m.type==='msg'&&m.heart&&!m.rated){
-        const by=other(m.by); m.auto=true; m.delta=5; s.score[by]+=5; s.history.push({t:s.end.t,...s.score});
+        const by=other(m.by); m.auto=true; m.delta=5; s.score[m.by]+=5; s.history.push({t:s.end.t,...s.score});
       }
       const {a,b}=s.score;
-      s.end.loser=a<=30&&b<=30?'friend':a===b?'both':a>b?'a':'b';
+      s.end.loser=a<=30&&b<=30?'friend':a===b?'both':a>b?'b':'a';
     }
     const gain=m=>(m.delta||0)+(m.extra||0), L=s.end.loser;
     if(L==='a'||L==='b') s.end.best=s.msgs.filter(m=>m.type==='msg'&&m.by!==L&&gain(m)>0).sort((x,y)=>gain(y)-gain(x))[0];
@@ -761,7 +762,7 @@ async function drawVerdict(s){
   text('연 애 판 결 문',95,34);
   if(L==='friend'){ text('그냥 친구 엔딩',185,66); text('둘 다 30점을 못 넘겼어요',235,28); }
   else if(L==='both'){ text('쌍방 엔딩',185,66); text('똑같이 좋아하는 걸로 땅땅',235,28); }
-  else{ text(P[L].name+' 유죄',185,66); text(`${P[other(L)].name}이(가) 더 좋아하는 걸로 땅땅`,235,30); }
+  else{ text(P[other(L)].name+' 유죄',185,66); text(`더 좋아하는 사람은 ${P[L].name}, 땅땅`,235,30); }
 
   const top=Math.max(GOAL,...s.history.flatMap(h=>[h.a,h.b])), low=Math.min(0,...s.history.flatMap(h=>[h.a,h.b]));
   const X=t=>80+560*(t-room.startedAt)/Math.max(1,s.end.t-room.startedAt), Y=v=>600-300*(v-low)/(top-low);
@@ -771,7 +772,7 @@ async function drawVerdict(s){
     g.strokeStyle=col; g.lineWidth=7; g.lineJoin='round'; g.beginPath(); g.moveTo(80,Y(0));
     let prev=0; for(const h of s.history){ g.lineTo(X(h.t),Y(prev)); g.lineTo(X(h.t),Y(h[p])); prev=h[p]; }
     g.lineTo(640,Y(prev)); g.stroke();
-    g.fillStyle=col; g.fillRect(tx-100,632,22,22); text(`${P[p].name} ${s.score[p]}점`,653,30,tx+10);
+    g.fillStyle=col; g.fillRect(tx-100,632,22,22); text(`${P[p].name} 받은 ${s.score[p]}점`,653,28,tx+10);
   }
   text(s.end.why==='goal'?'결정타':'가장 설렌 말',720,28);
   const q=s.end.best?.text||'(증거 불충분)';
