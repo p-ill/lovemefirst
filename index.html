@@ -50,7 +50,7 @@ form button{white-space:nowrap}
 .rate button.thump{background:var(--mint)}
 #heartBtn[aria-pressed=true]{background:var(--pink)}
 .tappable{cursor:pointer}
-.mine{font-size:12px;margin:3px 6px 0;color:#d9486b}
+.mine{font-size:12px;margin:5px 2px 2px;color:#d9486b;background:#fff;border:1.5px solid #d9486b;box-shadow:none;padding:2px 10px;align-self:flex-start}
 .modal{display:none;position:absolute;inset:0;background:#5b3a3f66;align-items:center;justify-content:center;padding:18px;z-index:2}
 .modal.on{display:flex}
 .modal .card{width:100%;text-align:center}
@@ -101,6 +101,11 @@ form button{white-space:nowrap}
 .msg{max-width:86%}
 #home{justify-content:flex-start}
 #home.screen>*{flex:none}
+.rate.small{margin:4px 0 0;gap:6px}.rate.small button{font-size:14px;padding:0 10px;box-shadow:0 2px 0 var(--ink)}
+#randomNote{font-size:12px;text-align:center;opacity:.65;margin-top:-6px}
+#home.invite #random,#home.invite #randomNote{display:none}
+header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#secretText{flex:1;min-width:0}#soundBtn{font-size:14px;padding:1px 10px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -116,6 +121,8 @@ form button{white-space:nowrap}
    <button class="pink" id="create">방 만들기</button>
    <input id="code" maxlength="5" placeholder="받은 방 코드">
    <button class="white" id="join">들어가기</button>
+   <button class="mint" id="random">랜덤 매칭</button>
+   <p id="randomNote">모르는 사람과 연결돼요. 사진과 별명이 보이니 개인정보는 조심!</p>
    <button type="button" id="newRoom">새로 방 만들기</button>
   </div>
   <button type="button" class="white" id="openHelp">게임 방법 보기</button>
@@ -124,16 +131,17 @@ form button{white-space:nowrap}
 
  <section class="screen" id="wait">
   <div class="card stack" style="margin-top:60px;text-align:center">
-   <h2>상대를 기다리는 중</h2>
-   <p>방 코드</p><h1 id="roomCode"></h1>
+   <h2 id="waitTitle">상대를 기다리는 중</h2>
+   <p id="codeLabel">방 코드</p><h1 id="roomCode"></h1>
    <button class="pink" id="copy">초대 링크 복사</button>
+   <button class="white" id="cancelWait">취소하고 나가기</button>
    <p id="localNote" style="font-size:13px"></p>
   </div>
  </section>
 
  <section class="screen" id="game">
-  <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="finish">판결</button></header>
-  <div id="secret"><span id="secretText"></span><button class="white" id="secretDone">성공했어</button></div>
+  <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="leave">나가기</button><button class="white" id="finish">판결</button></header>
+  <div id="secret"><span id="secretText"></span><button class="white" id="soundBtn">소리 켬</button><button class="white" id="secretDone">성공했어</button></div>
   <div id="log"></div>
   <div id="pin"><p id="pinText"></p><div><button class="pink" id="pass">통과 +10</button><button class="white" id="fail">실패 -5</button><button class="pink" id="apply">질문 적용하기</button><button class="white" id="freeTalk">그냥 자유 대화하기</button></div></div>
   <footer>
@@ -160,7 +168,7 @@ form button{white-space:nowrap}
   <ol>
    <li><b>목표</b> 먼저 반하지 않기! 점수는 <b>내가 상대에게 느끼는 호감도</b>예요</li>
    <li><b>공략 멘트</b> ♥를 켜고 보내면 상대가 +10 / -5로 평가해요</li>
-   <li><b>몰래 +5</b> 평범한 말에 설렜다면 말풍선을 눌러요</li>
+   <li><b>±5</b> 평범한 말에도 설렜으면 +5, 정 떨어졌으면 -5. 점수는 상대 몰래! 누른 버튼을 다시 누르면 취소</li>
    <li><b>두근 +20</b> 공략 멘트에 딱 한 번 쓸 수 있어요</li>
    <li><b>하트 말판</b> 주사위를 굴린 사람이 질문을 적용할지, 자유 대화할지 골라요. 적용하면 상대가 통과 +10 / 실패 -5</li>
    <li><b>비밀 미션</b> 성공했다면 눌러두세요. 결과에서 공개돼요</li>
@@ -184,15 +192,15 @@ const firebaseConfig = {
 const GOAL = 100;
 const MISSIONS = {
   "TMI": ["오늘 나 때문에 웃은 순간 있었는지 고백하기","답장 기다릴 때 내가 하는 행동 말하기","상대 첫인상과 지금 인상 비교해서 말하기","좋아하는 사람 생기면 티 나는 버릇 하나 말하기","최근에 혼자 설렜던 순간 말하기","은근히 약한 칭찬 한 가지 알려주기","지금 이 대화에서 살짝 흔들렸던 말 고르기"],
-  "밸런스": ["매일 먼저 연락하는 사람 vs 연락하면 바로 오는 사람","나만 아는 다정함 vs 모두 앞에서 티 내는 다정함","질투 나는데 말하기 vs 참고 티 내기","첫눈 오는 날 전화 vs 집 앞에 찾아오기","깻잎 떼주기 vs 새우 까주기, 더 신경 쓰이는 건?","썸 3개월 vs 만난 첫날 고백","내 친구랑 단둘이 영화 vs 단둘이 술, 더 싫은 건?"],
   "상황극": ["우산이 하나뿐이야. 첫 마디는?","막차가 끊겼어. 뭐라고 할래?","내가 다른 사람이랑 웃다가 눈이 마주쳤어","버스에서 내가 어깨에 기대 잠들었어","헤어지기 직전, 붙잡고 싶은데 핑계를 대봐","새벽 2시에 '자?'라고 왔어. 답장해 봐","실수로 손이 스쳤어. 아무렇지 않은 척해 봐"],
   "플러팅": ["가장 자신 있는 플러팅 한 마디 하기","상대를 새 애칭으로 불러보기","칭찬 세 개를 연달아 하기","데이트 신청을 거절 못 하게 해보기","상대 별명으로 이행시나 삼행시 하기","'좋아해'를 안 쓰고 좋아하는 티 내기","지금 생각나는 상대의 귀여운 점 말하기"]
 };
-const SECRETS = ["상대 별명 두 번 부르기","칭찬인 듯 아닌 듯한 말 하기","'아 뭐야'라고 말하게 만들기","자연스럽게 다음 약속 잡기","음식 이야기로 설레게 하기","상대가 먼저 질문하게 만들기"];
+const SECRETS = ["상대 별명 두 번 부르기","칭찬인 듯 아닌 듯한 말 하기","'아 뭐야'라고 말하게 만들기","자연스럽게 다음 약속 잡기","음식 이야기로 설레게 하기","상대가 먼저 질문하게 만들기",
+  "상대 말 따라 하기 (들키지 않게)","'보고 싶다'를 안 쓰고 보고 싶은 티 내기","상대한테서 칭찬 받아내기","괜히 질투 유발하기","상대가 'ㅋㅋ' 세 번 이상 치게 만들기"];
 const TYPES = Object.keys(MISSIONS), CELLS = 12, EVERY = 5;
-const TILE = ["#ffd9c7","#d9efe0","#ffedb0","#ffc4d2"], DEEP = ["#f2a988","#9fcdb0","#e8c65c","#ee8aa3"];
-// 아이콘: TMI 말풍선, 밸런스 저울, 상황극 우산, 플러팅 하트
-const ICON = ["M-6-4h12v7h-6l-4 3v-3h-2z","M0-6v11M-4 5h8M-6-3h12M-6-3l-2 4h4zM6-3l-2 4h4z","M-7 0a7 6 0 0 1 14 0zM0 0v4q0 3 -3 2","M0 6C-9 0-7-7-3-6q2 0 3 3q1-3 3-3c4-1 6 6-3 12z"];
+const TILE = ["#ffd9c7","#ffedb0","#ffc4d2"], DEEP = ["#f2a988","#e8c65c","#ee8aa3"];
+// 아이콘: TMI 말풍선, 상황극 우산, 플러팅 하트
+const ICON = ["M-6-4h12v7h-6l-4 3v-3h-2z","M-7 0a7 6 0 0 1 14 0zM0 0v4q0 3 -3 2","M0 6C-9 0-7-7-3-6q2 0 3 3q1-3 3-3c4-1 6 6-3 12z"];
 
 const $ = id => document.getElementById(id);
 const pick = a => a[Math.random()*a.length|0];
@@ -202,7 +210,12 @@ let db, offset = 0, code, me, room, unsub, heartOn = false, drawn = false;
 
 /* ---------- 효과음 ---------- */
 const SND={}; for(const k in SOUNDS) SND[k]=new Audio(SOUNDS[k]);
-function play(k){ const a=SND[k]; a.muted=false; a.currentTime=0; a.play().catch(()=>{}); }
+let soundOff=false;
+try{ soundOff=localStorage.getItem('banha-sound')==='off'; }catch(e){}
+function showSound(){ $('soundBtn').textContent=soundOff?'소리 끔':'소리 켬'; }
+$('soundBtn').onclick=()=>{ soundOff=!soundOff; try{ localStorage.setItem('banha-sound',soundOff?'off':'on'); }catch(e){} showSound(); };
+showSound();
+function play(k){ if(soundOff) return; const a=SND[k]; a.muted=false; a.currentTime=0; a.play().catch(()=>{}); }
 // 아이폰은 첫 터치 때 소리를 한 번 깨워둬야 함
 addEventListener('pointerdown',()=>{ for(const a of Object.values(SND)){ a.muted=true; a.play().then(()=>{ if(a.muted){ a.pause(); a.currentTime=0; } }).catch(()=>{}); } },{once:true,capture:true});
 let heard=null;
@@ -326,7 +339,6 @@ $('join').onclick=async()=>{
   await ready;
   const r=online?(await db.ref('rooms/'+c).get()).val():local(c);
   if(!r) return toast('없는 방이에요');
-  const same=x=>x.trim().normalize('NFC').toLowerCase();
   if(same(r.players.a.name)===same(n)){ $('nameError').textContent='이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.'; return $('name').focus(); }
   const b={name:n,photo,secret:pick(SECRETS.filter(s=>s!==r.players.a.secret))};
   if(online){
@@ -340,12 +352,55 @@ $('join').onclick=async()=>{
   count('games'); joined(c,n); log('start',{room:c,players:{a:r.players.a.name,b:n}});
   enter(c,'b');
 };
+let waiting=false;
+const same=x=>x.trim().normalize('NFC').toLowerCase();
+const newCode=()=>Array.from({length:5},()=>pick('ABCDEFGHJKMNPQRSTUVWXYZ23456789')).join('');
+function goHome(msg){
+  try{ sessionStorage.removeItem('banha'); if(msg) sessionStorage.setItem('banha-msg',msg); }catch(e){}
+  location.href=location.pathname;
+}
+async function match(n){
+  const c=newCode();
+  await db.ref('rooms/'+c).set({random:true,limit:15*60000,players:{a:{name:n,photo,secret:pick(SECRETS)}}});
+  let found=null;
+  await db.ref('queue').transaction(q=>{
+    q=q||{}; found=Object.keys(q).filter(k=>same(q[k].name)!==same(n)).sort((x,y)=>q[x].t-q[y].t)[0]||null;
+    if(found) delete q[found]; else q[c]={name:n,t:now()};
+    return q;
+  },undefined,false);
+  if(!found){ // 내가 먼저 기다리기
+    waiting=true; count('rooms'); db.ref('queue/'+c).onDisconnect().remove();
+    log('create',{room:c,name:n,random:true}); joined(c,n); enter(c,'a');
+    db.ref('.info/connected').on('value',v=>{ // 화면이 잠겼다 돌아오면 다시 줄 서기
+      if(v.val()&&waiting&&code===c&&!room?.players?.b){ db.ref('queue/'+c).set({name:n,t:now()}); db.ref('queue/'+c).onDisconnect().remove(); }
+    });
+    return;
+  }
+  await db.ref('rooms/'+c).remove();
+  const r=(await db.ref('rooms/'+found).get()).val();
+  if(!r) return match(n);
+  const b={name:n,photo,secret:pick(SECRETS.filter(x=>x!==r.players.a.secret))};
+  const tx=await db.ref(`rooms/${found}/players/b`).transaction(v=>v?undefined:b);
+  if(!tx.committed) return match(n);
+  await db.ref(`rooms/${found}/startedAt`).set(firebase.database.ServerValue.TIMESTAMP);
+  count('games'); joined(found,n); log('start',{room:found,random:true,players:{a:r.players.a.name,b:n}}); enter(found,'b');
+}
+$('random').onclick=async()=>{
+  const n=myName(); if(!n) return;
+  if(!online) return toast('랜덤 매칭은 Firebase 연결이 필요해요');
+  $('random').disabled=true;
+  try{ await ready; await match(n); }
+  catch(e){ logError(e.message); toast('매칭에 실패했어요. 다시 눌러줘요'); }
+  $('random').disabled=false;
+};
+$('cancelWait').onclick=async()=>{ waiting=false; if(online&&room?.random){ await db.ref('queue/'+code).remove(); await db.ref('rooms/'+code).remove(); } goHome(''); };
+$('leave').onclick=()=>{ if(confirm('대화를 끝내고 나갈까요?')){ push({type:'leave',by:me}); log('leave',{room:code,name:room.players[me].name}); } };
 $('copy').onclick=()=>navigator.clipboard.writeText(location.href.split('?')[0]+'?room='+code).then(()=>toast('복사했어요'),()=>toast('코드를 직접 알려줘요'));
 
 /* ---------- 게임 상태는 기록(events)을 순서대로 계산 ---------- */
 const limitOf=()=>room.limit??15*60*1000;
 function compute(){
-  const s={msgs:[],score:{a:0,b:0},history:[{t:room.startedAt,a:0,b:0}],pos:{a:0,b:0},rolls:0,since:0,last:null,mission:null,used:{},done:{},want:{},end:null};
+  const s={left:null,msgs:[],score:{a:0,b:0},history:[{t:room.startedAt,a:0,b:0}],pos:{a:0,b:0},rolls:0,since:0,last:null,mission:null,used:{},done:{},want:{},end:null};
   const byId={}, limit=limitOf();
   const add=(by,d,t)=>{ s.score[by]+=d; s.history.push({t,...s.score}); if(s.score[by]>=GOAL) s.end={loser:by,why:'goal',t}; };
   for(const [id,e] of Object.entries(room.events||{}).sort((x,y)=>x[1].t-y[1].t||x[0].localeCompare(y[0]))){
@@ -361,12 +416,16 @@ function compute(){
       if(!s.mission||s.mission.id!==e.roll||(e.type==='judge'?(e.by===s.mission.by||!s.mission.applied):e.by!==s.mission.by)) continue;
       s.mission.state=e.type==='judge'?'판정 완료':'자유 대화로 넘어감'; s.mission=null; s.since=0;
       if(e.type==='judge') add(e.by,e.up?10:-5,e.t);
+    }else if(e.type==='leave'){ s.left=e.by; break;
     }else if(e.type==='secret') s.done[e.by]=true;
     else if(e.type==='finish'){
       s.want[e.by]=true; if(!limit && s.want.a && s.want.b) s.end={why:'agree',t:e.t};
+    }else if(e.type==='unrate'){ // 몰래 +5 취소 (평범한 말만)
+      const m=byId[e.msg]; if(!m||!m.rated||m.heart||m.by===e.by) continue;
+      const back=-m.delta; m.rated=false; delete m.delta; add(e.by,back,e.t);
     }else if(e.type==='rate'){
       const m=byId[e.msg]; if(!m||m.rated||m.by===e.by) continue;
-      const d=!m.heart?(e.up?5:0):e.thump&&!s.used[e.by]?20:e.up?10:-5;
+      const d=!m.heart?(e.up?5:-5):e.thump&&!s.used[e.by]?20:e.up?10:-5;
       if(!d) continue;
       if(d===20){ s.used[e.by]=true; (s.thump||={})[e.by]=m.text; }
       m.rated=true; m.delta=d; add(e.by,d,e.t);
@@ -393,17 +452,22 @@ function render(){
   if(!room.players.b||!room.startedAt){
     $('roomCode').textContent=code;
     $('localNote').textContent=online?'':'지금은 테스트 모드라 같은 브라우저의 새 탭에서만 들어올 수 있어요.';
+    $('roomCode').textContent=room.random?'♥':code;
+    $('copy').style.display=$('codeLabel').style.display=room.random?'none':'';
+    $('waitTitle').textContent=room.random?'설레는 상대를 찾는 중':'상대를 기다리는 중';
     return show('wait');
   }
   const s=compute(), you=other(me), P=room.players;
+  if(s.left) return goHome(s.left===me?'':'상대가 나갔어요');
   if(s.end){ $('boardModal').classList.remove('on'); if(!drawn){ drawn=true; drawVerdict(s); record(s); } return show('result'); }
   show('game');
   popNew(s.msgs);
   $('vs').textContent=`${P[me].name} · ${P[you].name}`;
   $('secretText').textContent='비밀 미션: '+P[me].secret;
   $('secretDone').disabled=!!s.done[me];
+  $('leave').style.display=room.random?'':'none';
 
-  const log=$('log'), sig=code+JSON.stringify(s.msgs.map(m=>[m.id,m.rated,m.state,m.applied]));
+  const log=$('log'), sig=code+JSON.stringify(s.msgs.map(m=>[m.id,m.rated,m.delta,m.state,m.applied]));
   if(sig!==lastLog){
     lastLog=sig; log.replaceChildren(el('div','notice','시작! 먼저 반하는 사람이 지는 거예요'));
     for(const m of s.msgs){
@@ -415,11 +479,17 @@ function render(){
       if(m.heart) box.append(el('div','tag','♥ 공략 멘트'));
       const bubble=el('div','bubble',m.text); box.append(bubble);
       if(m.by===you && !m.heart){
-        if(m.rated) box.append(el('div','mine','♥ 몰래 +5'));
-        else{
-          bubble.classList.add('tappable');
-          bubble.onclick=()=>{ bubble.onclick=null; play('boop'); push({type:'rate',by:me,msg:m.id,up:true}); };
+        const row=el('div','rate small');
+        for(const up of [true,false]){
+          const chosen=m.rated && (m.delta>0)===up;
+          const b=el('button',chosen?(up?'pink':'mint'):'white',(up?'+5':'-5')+(chosen?' 취소':''));
+          b.disabled=m.rated&&!chosen;
+          b.onclick=()=>{ row.querySelectorAll('button').forEach(x=>x.disabled=true);
+            if(chosen) push({type:'unrate',by:me,msg:m.id});
+            else { play(up?'boop':'plop'); push({type:'rate',by:me,msg:m.id,up}); } };
+          row.append(b);
         }
+        box.append(row);
       }
       if(m.by===you && m.heart && !m.rated){
         const row=el('div','rate');
@@ -473,7 +543,7 @@ const spot=(p,i)=>{ const [x,y]=cellXY(i); return [x+(p==='a'?-11:11), y-17]; };
 const place=(p,i)=>{ const [x,y]=spot(p,i); $('tok-'+p).style.transform=`translate(${x}px,${y}px)`; };
 function buildBoard(){
   let h='<path d="M'+PATH.join('L')+'Z" fill="none" stroke="#ffb3c4" stroke-width="12" opacity=".55"/>';
-  for(let i=0;i<CELLS;i++){ const [x,y]=cellXY(i), k=i%4;
+  for(let i=0;i<CELLS;i++){ const [x,y]=cellXY(i), k=i%TYPES.length;
     h+=`<g id="tile-${i}"><circle cx="${x}" cy="${y+5}" r="21" fill="${DEEP[k]}" stroke="#5b3a3f" stroke-width="1.5"/><circle class="top" cx="${x}" cy="${y}" r="21" fill="${TILE[k]}" stroke="#5b3a3f" stroke-width="1.5"/>${icon(k,x,y-5)}<text x="${x}" y="${y+12}" font-size="10" text-anchor="middle" fill="#5b3a3f">${TYPES[k]}</text></g>`; }
   for(const [p,col] of [['a','#ff6f91'],['b','#ff9f68']]) h+=`<g id="tok-${p}"><g class="hop"><path d="M0 11C-15 1-13-12-5-11q4 0 5 5q1-5 5-5c8-1 10 12-5 22z" fill="${col}" stroke="#5b3a3f" stroke-width="2"/><text y="2" font-size="9" text-anchor="middle" fill="#fff"></text></g></g>`;
   $('board').innerHTML=h;
@@ -552,7 +622,7 @@ async function playRoll(s){
 function rollDice(){
   const s=compute(); if(busy||s.end||s.mission) return;
   $('roll').disabled=true;
-  const n=1+(Math.random()*6|0), kind=TYPES[(s.pos[me]+n)%CELLS%4];
+  const n=1+(Math.random()*6|0), kind=TYPES[(s.pos[me]+n)%CELLS%TYPES.length];
   push({type:'roll',by:me,n,kind,text:pick(MISSIONS[kind])});
 }
 $('roll').onclick=rollDice;
@@ -635,6 +705,7 @@ setInterval(()=>{
 },500);
 
 myProfile();
+try{ const m=sessionStorage.getItem('banha-msg'); if(m){ sessionStorage.removeItem('banha-msg'); toast(m); } }catch(e){}
 try{ $('name').value=localStorage.getItem('banha-name')||''; }catch(e){}
 (async()=>{
   const q=new URLSearchParams(location.search).get('room'); if(q){ $('code').value=q.toUpperCase(); $('home').classList.add('invite'); }
