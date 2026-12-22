@@ -107,7 +107,7 @@ form button{white-space:nowrap}
 header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #secretText{flex:1;min-width:0}#soundBtn{font-size:14px;padding:1px 10px;white-space:nowrap}
 #goneModal{z-index:4}
-#nudge{display:none;margin:0 14px 8px;font-size:15px;padding:4px 12px}
+#nudge{display:none;margin:0 14px 8px;gap:6px}#nudge button{font-size:15px;padding:4px 12px}#nudge #nudgeGo{flex:1}
 .rate button.more{font-size:14px;padding:0 10px}
 #giveModal{z-index:3}#giveModal .card{display:flex;flex-direction:column;gap:12px}
 #giveText{font-size:14px;overflow-wrap:anywhere}
@@ -164,7 +164,7 @@ footer{padding-bottom:6px}
   <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="leave">나가기</button><button class="white" id="finish">판결</button></header>
   <div id="secret"><span id="secretText"></span><button class="white" id="soundBtn">소리 켬</button><button class="white" id="secretDone">성공했어</button></div>
   <div id="log"></div>
-  <button type="button" class="mint" id="nudge">주사위 굴릴 타이밍! (눌러서 말판 열기)</button>
+  <div id="nudge"><button type="button" class="mint" id="nudgeGo">주사위 굴릴 타이밍! (눌러서 말판 열기)</button><button type="button" class="white" id="nudgeX" aria-label="닫기">✕</button></div>
   <div id="pin"><p id="pinText"></p><div><button class="pink" id="pass">통과 +10</button><button class="white" id="fail">실패 -5</button><button class="pink" id="apply">질문 적용하기</button><button class="white" id="freeTalk">그냥 자유 대화하기</button></div></div>
   <footer>
    <div id="hint"></div>
@@ -309,8 +309,11 @@ ready.then(()=>{
   db.ref('.info/connected').on('value',v=>{
     if(!v.val()) return;
     const root=db.ref('players');
-    root.onDisconnect().update({['online/'+uid]:null, count:inc(-1)}).then(()=>root.update({['online/'+uid]:{...presence,since:stamp()}, count:inc(1)}));
+    // 접속이 끊기면 내 항목만 삭제. count는 online 항목 수로 계산해서 절대 틀어지거나 음수가 되지 않음
+    db.ref('players/online/'+uid).onDisconnect().remove().then(()=>db.ref('players/online/'+uid).set({...presence,since:stamp()}));
   });
+  let lastCount=null;
+  db.ref('players/online').on('value',v=>{ const n=Object.keys(v.val()||{}).length; if(n===lastCount) return; lastCount=n; db.ref('players/count').set(n).catch(()=>{}); });
 });
 let errors=0;
 const logError=m=>{ if(errors++<5) log('error',{message:String(m).slice(0,200),room:presence.room||null}); };
@@ -536,6 +539,7 @@ function el(tag,cls,text){ const e=document.createElement(tag); if(cls)e.classNa
 function onRoom(r){ room=r; render(); }
 
 let lastLog='', shownRound=0;
+function nudgeOff(set){ try{ if(set) localStorage.setItem('banha-nudge-off','1'); return localStorage.getItem('banha-nudge-off')==='1'; }catch(e){ return false; } }
 function render(){
   if(!room) return;
   if(!room.players.b||!room.startedAt){
@@ -594,7 +598,7 @@ function render(){
         }
         if(m.heart && !s.used[me]){
           const t=el('button','thump','두근 +20 (1번)');
-          t.onclick=()=>{ row.querySelectorAll('button').forEach(x=>x.disabled=true); play('boop'); push({type:'rate',by:me,msg:m.id,up:true,thump:true}); toast('상대는 몰라요. 결과에서 공개!'); };
+          t.onclick=()=>{ row.querySelectorAll('button').forEach(x=>x.disabled=true); play('boop'); push({type:'rate',by:me,msg:m.id,up:true,thump:true}); };
           row.append(t);
         }
         box.append(row);
@@ -674,8 +678,10 @@ function syncBoard(s){
   boardButtons(mi);
   const key=s.rolls+'-'+Math.floor(s.since/EVERY);
   if(mi||s.since<EVERY) popped=key;
-  $('nudge').style.display=!mi&&s.since>=EVERY&&popped!==key?'block':'none';
-  $('nudge').onclick=()=>{ popped=key; $('nudge').style.display='none'; openBoard(); };
+  $('nudge').style.display=!mi&&s.since>=EVERY&&popped!==key&&!nudgeOff()?'flex':'none';
+  // 한 번 누르거나 ✕로 닫으면 이 브라우저에서는 다시 안 뜸
+  $('nudgeGo').onclick=()=>{ popped=key; nudgeOff(true); $('nudge').style.display='none'; openBoard(); };
+  $('nudgeX').onclick=()=>{ popped=key; nudgeOff(true); $('nudge').style.display='none'; };
   if(!mi){ $('slot').style.display='none'; $('boardText').textContent='누구든 언제든 굴릴 수 있어요'; }
   else $('boardText').textContent=`답할 사람: ${room.players[mi.by].name}`;
 }
@@ -731,7 +737,7 @@ $('showBoard').onclick=openBoard;
 function apply(){ const m=compute().mission; if(m&&m.by===me&&!m.applied) push({type:'apply',by:me,roll:m.id}); $('boardModal').classList.remove('on'); }
 $('closeBoard').onclick=()=>busy?0:apply();
 $('apply').onclick=apply;
-$('secretDone').onclick=()=>{ push({type:'secret',by:me}); toast('결과에서 공개돼요'); };
+$('secretDone').onclick=()=>{ push({type:'secret',by:me}); };
 let giveTo=null;
 function openGive(m){ giveTo=m.id; $('giveText').textContent=`“${m.text}”`; $('giveN').value=''; $('giveModal').classList.add('on'); }
 document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>$('giveN').value=b.dataset.n);
@@ -741,13 +747,13 @@ $('giveOk').onclick=()=>{
   if(!(n>=1&&n<=100)) return toast('1부터 100 사이로 적어줘요');
   $('giveModal').classList.remove('on'); play('boop'); push({type:'extra',by:me,msg:giveTo,n});
 };
-$('heartBtn').onclick=()=>{ heartOn=!heartOn; $('heartBtn').setAttribute('aria-pressed',heartOn); if(heartOn) toast('이번 말은 공략 멘트!'); };
+$('heartBtn').onclick=()=>{ heartOn=!heartOn; $('heartBtn').setAttribute('aria-pressed',heartOn); };
 function judge(up){ const m=compute().mission; if(!m||m.by===me) return; play(up?'boop':'plop'); $('pass').disabled=$('fail').disabled=true; push({type:'judge',by:me,roll:m.id,up}); }
 $('pass').onclick=()=>judge(true);
 $('fail').onclick=()=>judge(false);
 function skip(){ const m=compute().mission; if(m) push({type:'free',by:me,roll:m.id}); $('boardModal').classList.remove('on'); }
 $('freeTalk').onclick=$('boardFree').onclick=skip;
-$('finish').onclick=()=>{ push({type:'finish',by:me}); toast('상대도 누르면 판결이 나와요'); };
+$('finish').onclick=()=>{ push({type:'finish',by:me}); };
 let limitMin=15;
 document.querySelectorAll('#limits button').forEach(b=>b.onclick=()=>{ limitMin=+b.dataset.m; document.querySelectorAll('#limits button').forEach(x=>x.setAttribute('aria-pressed',x===b)); });
 function logText(){
