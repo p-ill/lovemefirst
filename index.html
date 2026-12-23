@@ -102,8 +102,6 @@ form button{white-space:nowrap}
 #home{justify-content:flex-start}
 #home.screen>*{flex:none}
 .rate.small{margin:4px 0 0;gap:6px}.rate.small button{font-size:14px;padding:0 10px;box-shadow:0 2px 0 var(--ink)}
-#randomNote{font-size:12px;text-align:center;opacity:.65;margin-top:-6px}
-#home.invite #random,#home.invite #randomNote{display:none}
 header{gap:6px}header button{white-space:nowrap}#vs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #secretText{flex:1;min-width:0}#soundBtn{font-size:14px;padding:1px 10px;white-space:nowrap}
 #goneModal{z-index:4}
@@ -142,8 +140,6 @@ footer{padding-bottom:6px}
    <button class="pink" id="create">방 만들기</button>
    <input id="code" maxlength="5" placeholder="받은 방 코드">
    <button class="white" id="join">들어가기</button>
-   <button class="mint" id="random">랜덤 매칭</button>
-   <p id="randomNote">모르는 사람과 연결돼요. 사진과 별명이 보이니 개인정보는 조심!</p>
    <button type="button" id="newRoom">새로 방 만들기</button>
   </div>
   <button type="button" class="white" id="openHelp">게임 방법 보기</button>
@@ -439,40 +435,6 @@ function goHome(msg){
   try{ sessionStorage.removeItem('banha'); if(msg) sessionStorage.setItem('banha-msg',msg); }catch(e){}
   location.href=location.pathname;
 }
-async function match(n){
-  const c=newCode();
-  await db.ref('rooms/'+c).set({random:true,limit:15*60000,players:{a:{name:n,photo,secret:pick(SECRETS)}}});
-  let found=null;
-  await db.ref('queue').transaction(q=>{
-    q=q||{}; found=Object.keys(q).filter(k=>same(q[k].name)!==same(n)).sort((x,y)=>q[x].t-q[y].t)[0]||null;
-    if(found) delete q[found]; else q[c]={name:n,t:now()};
-    return q;
-  },undefined,false);
-  if(!found){ // 내가 먼저 기다리기
-    waiting=true; count('rooms'); db.ref('queue/'+c).onDisconnect().remove();
-    log('create',{room:c,name:n,random:true}); joined(c,n); enter(c,'a');
-    db.ref('.info/connected').on('value',v=>{ // 화면이 잠겼다 돌아오면 다시 줄 서기
-      if(v.val()&&waiting&&code===c&&!room?.players?.b){ db.ref('queue/'+c).set({name:n,t:now()}); db.ref('queue/'+c).onDisconnect().remove(); }
-    });
-    return;
-  }
-  await db.ref('rooms/'+c).remove();
-  const r=(await db.ref('rooms/'+found).get()).val();
-  if(!r) return match(n);
-  const b={name:n,photo,secret:pick(SECRETS.filter(x=>x!==r.players.a.secret))};
-  const tx=await db.ref(`rooms/${found}/players/b`).transaction(v=>v?undefined:b);
-  if(!tx.committed) return match(n);
-  await db.ref(`rooms/${found}/startedAt`).set(firebase.database.ServerValue.TIMESTAMP);
-  count('games'); joined(found,n); log('start',{room:found,random:true,players:{a:r.players.a.name,b:n}}); enter(found,'b');
-}
-$('random').onclick=async()=>{
-  const n=myName(); if(!n) return;
-  if(!online) return toast('랜덤 매칭은 Firebase 연결이 필요해요');
-  $('random').disabled=true;
-  try{ await ready; await match(n); }
-  catch(e){ logError(e.message); toast('매칭에 실패했어요. 다시 눌러줘요'); }
-  $('random').disabled=false;
-};
 $('cancelWait').onclick=async()=>{ waiting=false; if(online&&room?.random){ await db.ref('queue/'+code).remove(); await db.ref('rooms/'+code).remove(); } goHome(''); };
 $('leave').onclick=()=>{ if(confirm('대화를 끝내고 나갈까요?')){ push({type:'leave',by:me}); log('leave',{room:code,name:room.players[me].name}); } };
 $('copy').onclick=()=>navigator.clipboard.writeText(location.href.split('?')[0]+'?room='+code).then(()=>toast('복사했어요'),()=>toast('코드를 직접 알려줘요'));
