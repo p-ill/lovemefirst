@@ -10,6 +10,11 @@ window.SOUNDS={drum:"data:audio/mpeg;base64,//uwxAAAJB3rERWMAAzlweg3M7ABgAAAEpyA
 </script>
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
 <style>
+#randomNote{font-size:12px;text-align:center;opacity:.65;margin-top:-6px}
+#home.invite #random,#home.invite #randomNote{display:none}
+#banned{z-index:60;background:#fff7f0;position:fixed}
+#report{padding:4px 10px}
+
 :root{--cream:#fff8f1;--peach:#ffd3bd;--pink:#ff8fa8;--milk:#ffe3e8;--ink:#5b3a3f;--mint:#d9efe0}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--milk);color:var(--ink);font:15px/1.5 'Gowun Dodum',sans-serif;word-break:keep-all}
@@ -140,10 +145,12 @@ footer{padding-bottom:6px}
    <button class="pink" id="create">방 만들기</button>
    <input id="code" maxlength="5" placeholder="받은 방 코드">
    <button class="white" id="join">들어가기</button>
+   <button class="mint" id="random">랜덤 매칭</button>
+   <p id="randomNote">모르는 사람과 연결돼요. 사진과 별명이 보이니 개인정보는 조심!</p>
    <button type="button" id="newRoom">새로 방 만들기</button>
   </div>
   <button type="button" class="white" id="openHelp">게임 방법 보기</button>
-  <p id="saveNote">게임 기록(대화 포함)은 저장돼요</p>
+  <p id="saveNote">게임 기록(대화 포함)은 저장돼요<br>신고가 3번 쌓이면 이용이 제한돼요</p>
  </section>
 
  <section class="screen" id="wait">
@@ -157,7 +164,7 @@ footer{padding-bottom:6px}
  </section>
 
  <section class="screen" id="game">
-  <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="leave">나가기</button><button class="white" id="finish">판결</button></header>
+  <header><span id="vs" class="hand"></span><b class="hand" id="timer">15:00</b><button class="white" id="showBoard">말판</button><button class="white" id="leave">나가기</button><button class="white" id="report">신고</button><button class="white" id="finish">판결</button></header>
   <div id="secret"><span id="secretText"></span><button class="white" id="soundBtn">소리 켬</button><button class="white" id="secretDone">성공했어</button></div>
   <div id="log"></div>
   <div id="nudge"><button type="button" class="mint" id="nudgeGo">주사위 굴릴 타이밍! (눌러서 말판 열기)</button><button type="button" class="white" id="nudgeX" aria-label="닫기">✕</button></div>
@@ -174,6 +181,8 @@ footer{padding-bottom:6px}
  </section>
 
  <div id="credit">@avera9__e</div>
+
+ <div class="modal on" id="banned" style="display:none"><div class="card stack" style="text-align:center"><h2 class="hand" style="margin:0">이용이 제한됐어요</h2><p>신고가 여러 번 쌓여서 이 게임을 쓸 수 없어요.<br>신고 오류라고 판단될 시 오픈채팅으로 문의 주십시오.</p><p>식별코드: <b id="banCode" style="user-select:all;letter-spacing:1px"></b></p></div></div>
 
  <div class="modal" id="boardModal"><div class="card">
   <h2>하트 말판</h2>
@@ -272,6 +281,25 @@ async function loadSDK(){
   db.ref('.info/serverTimeOffset').on('value',s=>offset=s.val()||0);
 }
 const ready = loadSDK();
+
+// ── 기기 식별 (신고·차단용) ─ did: 브라우저 저장 ID / f: 기기 특징값 해시(시크릿 탭이어도 같음)
+const dev=(()=>{
+  let d=''; try{ d=localStorage.getItem('banha-did')||''; if(!d){ d=Math.random().toString(36).slice(2,12)+Date.now().toString(36); localStorage.setItem('banha-did',d); } }catch(e){ d='x'+Math.random().toString(36).slice(2,10); }
+  let cv=''; try{ const c=document.createElement('canvas'); c.width=220; c.height=40; const g=c.getContext('2d'); g.textBaseline='top'; g.font='16px Arial'; g.fillStyle='#f60'; g.fillRect(10,5,80,25); g.fillStyle='#069'; g.fillText('banha♥가나다',12,8); cv=c.toDataURL(); }catch(e){}
+  const raw=[navigator.userAgent,navigator.platform,screen.width,screen.height,screen.colorDepth,devicePixelRatio,navigator.hardwareConcurrency,navigator.maxTouchPoints,navigator.language,(Intl.DateTimeFormat().resolvedOptions()||{}).timeZone,cv].join('|');
+  let h1=0xdeadbeef,h2=0x41c6ce57; for(let i=0;i<raw.length;i++){ const ch=raw.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909); h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return {d, f:(h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0')};
+})();
+const devInfo={d:dev.d,f:dev.f};
+let banned=false;
+function showBanned(){ banned=true; $('banCode').textContent=dev.f.slice(0,8).toUpperCase(); $('banned').style.display='flex'; }
+(async()=>{ if(!online) return; try{ await ready;
+  let spread=false;
+  const check=v=>{ if(!v.val()) return; showBanned(); if(spread) return; spread=true; // 한쪽 키로 걸리면 다른 키도 같이 막아둠
+    try{ db.ref('bans/d_'+dev.d).set(true); db.ref('bans/f_'+dev.f).set(true); }catch(e){} };
+  db.ref('bans/f_'+dev.f).on('value',check); db.ref('bans/d_'+dev.d).on('value',check);
+}catch(e){} })();
 
 function listen(){
   if(online){
@@ -402,9 +430,9 @@ $('openHelp').onclick=()=>$('helpModal').classList.add('on');
 $('closeHelp').onclick=()=>$('helpModal').classList.remove('on');
 $('newRoom').onclick=()=>{ $('home').classList.remove('invite'); $('code').value=''; $('nameError').textContent=''; history.replaceState(null,'',location.pathname); };
 $('create').onclick=async()=>{
-  const n=myName(); if(!n) return; await ready;
+  const n=myName(); if(!n) return; await ready; if(banned) return;
   const c=Array.from({length:5},()=>pick('ABCDEFGHJKMNPQRSTUVWXYZ23456789')).join('');
-  const r={limit:limitMin*60000,players:{a:{name:n,photo,secret:pick(SECRETS)}}};
+  const r={limit:limitMin*60000,players:{a:{name:n,photo,secret:pick(SECRETS),dev:devInfo}}};
   if(online) await db.ref('rooms/'+c).set(r); else localStorage.setItem(key(c),JSON.stringify(r));
   count('rooms'); log('create',{room:c,name:n}); joined(c,n);
   enter(c,'a');
@@ -412,11 +440,11 @@ $('create').onclick=async()=>{
 $('join').onclick=async()=>{
   const n=myName(), c=$('code').value.trim().toUpperCase(); if(!n) return;
   if(!/^[A-Z0-9]{5}$/.test(c)) return toast('방 코드 5자리를 확인해줘요');
-  await ready;
+  await ready; if(banned) return;
   const r=online?(await db.ref('rooms/'+c).get()).val():local(c);
   if(!r) return toast('없는 방이에요');
   if(same(r.players.a.name)===same(n)){ $('nameError').textContent='이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.'; return $('name').focus(); }
-  const b={name:n,photo,secret:pick(SECRETS.filter(s=>s!==r.players.a.secret))};
+  const b={name:n,photo,secret:pick(SECRETS.filter(s=>s!==r.players.a.secret)),dev:devInfo};
   if(online){
     const tx=await db.ref(`rooms/${c}/players/b`).transaction(v=>v?undefined:b);
     if(!tx.committed) return toast('이미 꽉 찬 방이에요');
@@ -435,8 +463,64 @@ function goHome(msg){
   try{ sessionStorage.removeItem('banha'); if(msg) sessionStorage.setItem('banha-msg',msg); }catch(e){}
   location.href=location.pathname;
 }
+async function match(n){
+  const c=newCode();
+  await db.ref('rooms/'+c).set({random:true,limit:15*60000,players:{a:{name:n,photo,secret:pick(SECRETS),dev:devInfo}}});
+  let found=null;
+  await db.ref('queue').transaction(q=>{
+    q=q||{}; found=Object.keys(q).filter(k=>same(q[k].name)!==same(n)&&q[k].f!==dev.f&&now()-q[k].t<15*60000).sort((x,y)=>q[x].t-q[y].t)[0]||null;
+    if(found) delete q[found]; else q[c]={name:n,t:now(),f:dev.f};
+    return q;
+  },undefined,false);
+  if(!found){ // 내가 먼저 기다리기
+    waiting=true; count('rooms'); db.ref('queue/'+c).onDisconnect().remove();
+    log('create',{room:c,name:n,random:true}); joined(c,n); enter(c,'a');
+    db.ref('.info/connected').on('value',v=>{ // 화면이 잠겼다 돌아오면 다시 줄 서기
+      if(v.val()&&waiting&&code===c&&!room?.players?.b){ db.ref('queue/'+c).set({name:n,t:now(),f:dev.f}); db.ref('queue/'+c).onDisconnect().remove(); }
+    });
+    return;
+  }
+  await db.ref('rooms/'+c).remove();
+  const r=(await db.ref('rooms/'+found).get()).val();
+  if(!r) return match(n);
+  const b={name:n,photo,secret:pick(SECRETS.filter(x=>x!==r.players.a.secret)),dev:devInfo};
+  const tx=await db.ref(`rooms/${found}/players/b`).transaction(v=>v?undefined:b);
+  if(!tx.committed) return match(n);
+  await db.ref(`rooms/${found}/startedAt`).set(firebase.database.ServerValue.TIMESTAMP);
+  count('games'); joined(found,n); log('start',{room:found,random:true,players:{a:r.players.a.name,b:n}}); enter(found,'b');
+}
+$('random').onclick=async()=>{
+  const n=myName(); if(!n) return;
+  if(!online) return toast('랜덤 매칭은 Firebase 연결이 필요해요');
+  $('random').disabled=true;
+  try{ await ready; if(!banned) await match(n); }
+  catch(e){ logError(e.message); toast('매칭에 실패했어요. 다시 눌러줘요'); }
+  $('random').disabled=false;
+};
 $('cancelWait').onclick=async()=>{ waiting=false; if(online&&room?.random){ await db.ref('queue/'+code).remove(); await db.ref('rooms/'+code).remove(); } goHome(''); };
-$('leave').onclick=()=>{ if(confirm('대화를 끝내고 나갈까요?')){ push({type:'leave',by:me}); log('leave',{room:code,name:room.players[me].name}); } };
+const leaveNow=()=>{ push({type:'leave',by:me}); log('leave',{room:code,name:room.players[me].name}); };
+$('leave').onclick=()=>{ if(confirm('대화를 끝내고 나갈까요?')) leaveNow(); };
+// 신고: 서로 다른 기기 3곳이 신고하면 그 기기(+브라우저)는 게임을 못 씀. 같은 기기가 여러 번 눌러도 1번으로 셈
+$('report').onclick=async()=>{
+  const o=room&&room.players&&room.players[other(me)], od=o&&o.dev;
+  if(!online) return toast('신고는 Firebase 연결이 필요해요');
+  if(!od||!od.f) return toast('신고할 수 없는 상대예요');
+  if(od.f===dev.f||od.d===dev.d) return toast('같은 기기라 신고할 수 없어요');
+  if(!confirm('이 사람을 신고하고 방을 나갈까요?\n신고가 3번 쌓이면 이 게임을 쓸 수 없게 돼요.')) return;
+  try{
+    await db.ref(`reports/${od.f}/${dev.f}`).set({did:od.d});
+    // 상세 기록(닉네임·방 코드·시각)은 읽을 수 없는 reportLog에만 저장 — 콘솔에서만 확인 가능
+    db.ref('reportLog').push({t:now(),room:code,target:o.name,targetFp:od.f,by:room.players[me].name,byFp:dev.f}).catch(()=>{});
+    const all=(await db.ref('reports/'+od.f).get()).val()||{}, n=Object.keys(all).length;
+    log('report',{room:code,target:o.name,count:n});
+    if(n>=3){
+      const u={['f_'+od.f]:true,['d_'+od.d]:true};
+      Object.values(all).forEach(x=>{ if(x&&x.did) u['d_'+x.did]=true; });
+      await db.ref('bans').update(u); log('ban',{target:o.name,count:n});
+    }
+    toast('신고했어요'); leaveNow();
+  }catch(e){ logError(e.message); toast('신고에 실패했어요. 다시 눌러줘요'); }
+};
 $('copy').onclick=()=>navigator.clipboard.writeText(location.href.split('?')[0]+'?room='+code).then(()=>toast('복사했어요'),()=>toast('코드를 직접 알려줘요'));
 
 /* ---------- 게임 상태는 기록(events)을 순서대로 계산 ---------- */
